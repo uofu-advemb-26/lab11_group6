@@ -51,12 +51,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
+#include <FreeRTOS.h>
+#include <task.h>
+#include <semphr.h>
+#include <btstack.h>
+#include <ble/att_db.h>
+#include <ble/gatt-service/battery_service_server.h>
 #include "gatt_counter.h"
-#include "btstack.h"
-#include "ble/gatt-service/battery_service_server.h"
+#include "temp_sense.h"
 
 #define HEARTBEAT_PERIOD_MS 1000
+#define TEMPERATURE_TASK_PRIORITY 2
 
 /* @section Main Application Setup
  *
@@ -95,6 +100,10 @@ const uint8_t adv_data[] = {
 };
 const uint8_t adv_data_len = sizeof(adv_data);
 
+//temperature service variables
+static xSemaphoreHandle temp_semaphore;
+static float temperature_value;
+static TaskHandle_t temp_task_handle;
 static void le_counter_setup(void){
 
     l2cap_init();
@@ -220,10 +229,27 @@ static uint16_t att_read_callback(hci_con_handle_t connection_handle, uint16_t a
 
     if (att_handle == ATT_CHARACTERISTIC_0000FF11_0000_1000_8000_00805F9B34FB_01_VALUE_HANDLE){
         return att_read_callback_handle_blob((const uint8_t *)counter_string, counter_string_len, offset, buffer, buffer_size);
+    } else if(att_handle == ATT_CHARACTERISTIC_ORG_BLUETOOTH_CHARACTERISTIC_TEMPERATURE_01_VALUE_HANDLE){
+        uint16_t data = 0;
+        if(xSemaphoreTake(temp_semaphore, 1)){
+            data = (uint16_t)(temperature_value * 100); // Convert to centi-degrees
+            xSemaphoreGive(temp_semaphore);
+        }
+        return att_read_callback_handle_little_endian_16(data, offset, buffer, buffer_size);
     }
     return 0;
 }
 /* LISTING_END */
+static void temperature_task(__unused void *params){
+    while(1){
+        float temp = temperature_poll();
+        if(xSemaphoreTake(temp_semaphore, 10)){
+            temperature_value = temp;
+            xSemaphoreGive(temp_semaphore);
+        }
+        vTaskDelay(100);
+    }
+}
 
 
 /*
@@ -259,9 +285,12 @@ int btstack_main(void);
 int btstack_main(void)
 {
     le_counter_setup();
-
+    //setup temperature service
+    temperature_setup();
+    temp_semaphore = xSemaphoreCreateMutex();
     // turn on!
 	hci_power_control(HCI_POWER_ON);
+    xTaskCreate(temperature_task, "TemperatureTask", 1024, NULL, TEMPERATURE_TASK_PRIORITY, &temp_task_handle);
 
     return 0;
 }

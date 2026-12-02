@@ -4,14 +4,18 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
+#include <stdint.h>
 #include <stdio.h>
-#include "pico/stdlib.h"
-#include "FreeRTOS.h"
-#include "task.h"
-#include "btstack.h"
-#include "btstack_event.h"
-#include "pico/cyw43_arch.h"
-#include "picow_bt_example_common.h"
+#include <stdlib.h>
+#include <string.h>
+#include <FreeRTOS.h>
+#include <task.h>
+#include <semphr.h>
+#include <btstack.h>
+#include <ble/att_db.h>
+#include <ble/gatt-service/battery_service_server.h>
+#include "gatt_counter.h"
+#include "temp_sense.h"
 
 #ifndef RUN_FREERTOS_ON_CORE
 #define RUN_FREERTOS_ON_CORE 0
@@ -51,6 +55,7 @@ void main_task(__unused void *params)
     if (cyw43_arch_init()) {
         printf("failed to initialise cyw43_arch\n");
     } else {
+        sleep_ms(3000);
         // inform about BTstack state
         hci_event_callback_registration.callback = &packet_handler;
         hci_add_event_handler(&hci_event_callback_registration);
