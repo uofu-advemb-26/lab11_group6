@@ -4,14 +4,18 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
+#include <stdint.h>
 #include <stdio.h>
-#include "pico/stdlib.h"
-#include "FreeRTOS.h"
-#include "task.h"
-#include "btstack.h"
-#include "btstack_event.h"
-#include "pico/cyw43_arch.h"
-#include "picow_bt_example_common.h"
+#include <stdlib.h>
+#include <string.h>
+#include <FreeRTOS.h>
+#include <task.h>
+#include <semphr.h>
+#include <btstack.h>
+#include <ble/att_db.h>
+#include <ble/gatt-service/battery_service_server.h>
+#include "gatt_counter.h"
+#include "temp_sense.h"
 
 #ifndef RUN_FREERTOS_ON_CORE
 #define RUN_FREERTOS_ON_CORE 0
@@ -19,6 +23,7 @@
 
 #define TEST_TASK_PRIORITY				( tskIDLE_PRIORITY + 2UL )
 #define BLINK_TASK_PRIORITY				( tskIDLE_PRIORITY + 1UL )
+#define CYW43_ENABLE_BLUETOOTH == 1
 
 int btstack_main(int argc, const char * argv[]);
 static btstack_packet_callback_registration_t hci_event_callback_registration;
@@ -34,6 +39,10 @@ static void packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *packe
             gap_local_bd_addr(local_addr);
             printf("BTstack up and running on %s.\n", bd_addr_to_str(local_addr));
             break;
+        case BTSTACK_EVENT_NR_CONNECTIONS_CHANGED:
+            int numConnected = btstack_event_nr_connections_changed_get_number_connections(packet);
+            printf("Number Connected: %d \n", numConnected);
+            break;
         default:
             break;
     }
@@ -46,6 +55,7 @@ void main_task(__unused void *params)
     if (cyw43_arch_init()) {
         printf("failed to initialise cyw43_arch\n");
     } else {
+        sleep_ms(3000);
         // inform about BTstack state
         hci_event_callback_registration.callback = &packet_handler;
         hci_add_event_handler(&hci_event_callback_registration);
